@@ -19,7 +19,7 @@ zabbix_export:
           key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}","{$MTR.LOSS.MAX}"]'
           delay: 5m
           timeout: '{$MTR.TIMEOUT}'
-          history: 1d
+          history: '0'
           value_type: TEXT
           tags:
             - tag: component
@@ -75,6 +75,22 @@ zabbix_export:
             - type: JSONPATH
               parameters:
                 - $.warning
+          master_item:
+            key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}","{$MTR.LOSS.MAX}"]'
+          tags:
+            - tag: component
+              value: mtr
+        - uuid: 297476d9c4c54f0b945a3b626133d921
+          name: 'MTR: imagem da rota'
+          type: DEPENDENT
+          key: mtr.image
+          history: '{$MTR.IMAGE.KEEP}'
+          value_type: BINARY
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.image
+              error_handler: DISCARD_VALUE
           master_item:
             key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}","{$MTR.LOSS.MAX}"]'
           tags:
@@ -175,7 +191,13 @@ zabbix_export:
           name: 'MTR: saltos da rota'
           type: DEPENDENT
           key: mtr.hops.discovery
-          lifetime: 7d
+          lifetime: 1d
+          filter:
+            evaltype: AND_OR
+            conditions:
+              - macro: '{#HOP}'
+                value: '{$MTR.HOPS.DETAIL}'
+                formulaid: A
           preprocessing:
             - type: JSONPATH
               parameters:
@@ -244,6 +266,12 @@ zabbix_export:
         - macro: '{$MTR.KEEP.DAYS}'
           value: '30'
           description: Dias de retenção dos relatórios em /var/lib/mtr-zabbix
+        - macro: '{$MTR.HOPS.DETAIL}'
+          value: '^$'
+          description: 'Itens por salto (IP, perda, latência). Padrão: nenhum, para os Dados recentes ficarem limpos; a imagem e o relatório já mostram todos os saltos. Para criar os itens (e gráficos) de todos os saltos, use .* ; só de alguns: ^(1|2|3)$'
+        - macro: '{$MTR.IMAGE.KEEP}'
+          value: 2d
+          description: Quanto tempo guardar o histórico da imagem da rota (cerca de 14 KB por coleta)
         - macro: '{$MTR.LOSS.MAX}'
           value: '5'
           description: Perda (%) até o destino acima da qual há alerta

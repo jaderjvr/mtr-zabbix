@@ -1,3 +1,6 @@
+import base64
+import contextlib
+import io
 import json
 import os
 import sys
@@ -84,6 +87,50 @@ class StoreStateTest(unittest.TestCase):
     def test_folder_name_matches_alert_script(self):
         for address in ("10.0.0.1", "host.example.com", "../..", "a b/c", "2001:db8::1"):
             self.assertEqual(m.folder_name(address), mtr_discord.folder_name(address))
+
+
+
+class ImageInOutputTest(unittest.TestCase):
+    """O coletor devolve a imagem da rota (base64) ao Zabbix, mas não a grava em last.json."""
+
+    def run_main(self, collected, base):
+        out = io.StringIO()
+        with mock.patch.object(m, "OUTPUT_DIR", base), \
+                mock.patch.object(m, "collect", return_value=collected), \
+                contextlib.redirect_stdout(out):
+            m.main(["10.0.0.1", "10", "30", "5"])
+        return json.loads(out.getvalue())
+
+    def good(self):
+        return {"status": 1, "error": "", "warning": "", "address": "10.0.0.1", "time": 1765750000,
+                "dst": {"ip": "10.0.0.1", "loss": 0.0, "latency": 1.0, "reached": 1},
+                "start": {"hop": 0, "ip": "", "previous_ip": ""},
+                "hops": [{"hop": 1, "ip": "10.0.0.1", "loss": 0.0, "latency": 1.0}], "report": "r"}
+
+    def test_output_has_png_image(self):
+        with tempfile.TemporaryDirectory() as base:
+            out = self.run_main(self.good(), base)
+        self.assertEqual(base64.b64decode(out["image"])[:8], b"\x89PNG\r\n\x1a\n")
+
+    def test_failed_collection_also_has_image(self):
+        failed = {"status": 0, "error": "falhou", "warning": "", "address": "x", "time": 1, "report": "r"}
+        with tempfile.TemporaryDirectory() as base:
+            out = self.run_main(failed, base)
+        self.assertEqual(base64.b64decode(out["image"])[:4], b"\x89PNG")
+
+    def test_image_is_not_saved_in_state_files(self):
+        with tempfile.TemporaryDirectory() as base:
+            self.run_main(self.good(), base)
+            saved = read(os.path.join(base, "10.0.0.1", "last.json"))
+        self.assertNotIn("image", saved)
+
+    def test_render_failure_does_not_break_collection(self):
+        with tempfile.TemporaryDirectory() as base, \
+                mock.patch.object(m.mtr_image, "render_report", side_effect=ValueError("boom")):
+            out = self.run_main(self.good(), base)
+        self.assertEqual(out["status"], 1)
+        self.assertNotIn("image", out)
+        self.assertIn("boom", out["warning"])
 
 
 if __name__ == "__main__":

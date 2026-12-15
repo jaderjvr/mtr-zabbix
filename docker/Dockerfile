@@ -22,6 +22,7 @@ RUN set -eu; \
     chown 1997:1997 /var/lib/mtr-zabbix
 
 COPY --chmod=0755 externalscripts/mtr_route.py /usr/lib/zabbix/externalscripts/mtr_route.py
+COPY --chmod=0644 alertscripts/mtr_image.py /usr/lib/zabbix/externalscripts/mtr_image.py
 COPY --chmod=0755 alertscripts/mtr_discord.py /usr/lib/zabbix/alertscripts/mtr_discord.py
 COPY --chmod=0644 alertscripts/mtr_image.py /usr/lib/zabbix/alertscripts/mtr_image.py
 

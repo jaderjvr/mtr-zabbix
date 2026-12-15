@@ -125,13 +125,25 @@ onde a rota chegou.
 
 ## Onde ver o resultado (Dados recentes do host)
 
+Cada host fica com poucas linhas, de propósito:
+
 | Item | Conteúdo |
 |---|---|
-| MTR: relatório | saída completa de cada coleta |
-| MTR: salto onde a perda começou | 0 quando não há perda |
-| MTR: IP onde a perda começou | `???` se o salto não responde |
-| MTR: perda / latência até o destino | para gráficos |
-| MTR: salto N - IP, perda, latência | um conjunto por salto |
+| **MTR: imagem da rota** | a imagem do MTR da última coleta (verde sem problema, vermelha com problema), com todos os saltos |
+| MTR: relatório | o mesmo relatório em texto |
+| MTR: salto / IP onde a perda começou | 0 e vazio quando não há perda |
+| MTR: perda / latência até o destino | para gráficos e alertas |
+| MTR: status, erro e aviso da coleta | saúde da coleta |
+| MTR: coleta (JSON) | dado bruto da coleta, que não fica no histórico |
+
+A imagem aparece no item **MTR: imagem da rota** (abra o item ou o seu histórico). Ela é guardada por
+`{$MTR.IMAGE.KEEP}` (2 dias por padrão, cerca de 14 KB por coleta).
+
+**Itens por salto (IP, perda e latência de cada salto) vêm desligados**, para não encher a tela
+(um caminho de 30 saltos viraria 90 linhas). A imagem e o relatório já mostram todos os saltos. Se você
+quiser gráficos por salto, defina a macro `{$MTR.HOPS.DETAIL}` no host: `.*` cria os itens de todos os
+saltos, `^(1|2|3)$` só dos saltos 1 a 3. Para voltar ao padrão, apague a macro do host. Itens por salto
+que já existiam são apagados sozinhos pelo Zabbix em 1 dia depois de desligados.
 
 Cópias dos relatórios ficam em `/var/lib/mtr-zabbix/<endereço>/` por 30 dias, junto com
 `last.json` (última coleta) e `baseline.json` (última sem problema, usada no alerta do Discord).
@@ -153,6 +165,8 @@ Se o destino bloqueia ICMP, a perda aparecerá como 100%.
 | `{$MTR.LOSS.MAX}` | 5 | % de perda para alertar; acima disso a coleta deixa de ser a "anterior ao problema" |
 | `{$MTR.TIMEOUT}` | 120s | maior que `MTR.COUNT` + 45 |
 | `{$MTR.KEEP.DAYS}` | 30 | retenção dos arquivos |
+| `{$MTR.HOPS.DETAIL}` | `^$` | quais saltos ganham itens próprios (`.*` = todos) |
+| `{$MTR.IMAGE.KEEP}` | 2d | histórico da imagem da rota |
 
 ## Capacidade
 

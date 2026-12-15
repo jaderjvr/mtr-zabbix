@@ -39,6 +39,7 @@ if ! command -v mtr >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; the
 fi
 
 install -m 0755 "$HERE/externalscripts/mtr_route.py" "$DEST/mtr_route.py"
+install -m 0644 "$HERE/alertscripts/mtr_image.py" "$DEST/mtr_image.py"
 install -d -o zabbix -g zabbix -m 0750 "$DATA"
 echo "Script instalado em $DEST/mtr_route.py"
 

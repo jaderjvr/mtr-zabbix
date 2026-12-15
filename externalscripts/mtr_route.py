@@ -4,6 +4,7 @@
 Uso: mtr_route.py <endereço> [pacotes] [dias_de_retenção] [perda_máxima_%]
 Imprime sempre um JSON e termina com código 0, para o erro chegar ao Zabbix.
 """
+import base64
 import ipaddress
 import json
 import os
@@ -13,6 +14,14 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass
+
+# mtr_image.py fica ao lado do script quando instalado; no repositório, em alertscripts/.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "alertscripts"))
+try:
+    import mtr_image
+except ImportError:
+    mtr_image = None
 
 OUTPUT_DIR = os.environ.get("MTR_ROUTE_DIR", "/var/lib/mtr-zabbix")
 ADDRESS = re.compile(r"[A-Za-z0-9_.:][A-Za-z0-9_.:-]*")
@@ -185,6 +194,16 @@ def store_state(base, address, data, max_loss):
         write_json(os.path.join(path, "baseline.json"), data)
 
 
+def image_for(data, max_loss):
+    """Imagem PNG (base64) da coleta, para o item "MTR: imagem da rota" do Zabbix."""
+    if mtr_image is None:
+        raise RuntimeError("mtr_image.py não encontrado ao lado do script")
+    healthy = data.get("status") == 1 and data["dst"]["loss"] <= max_loss
+    heading = "ROTA ATUAL" if healthy else "ROTA ATUAL - COM PROBLEMA"
+    accent = mtr_image.GREEN if healthy else mtr_image.RED
+    return base64.b64encode(mtr_image.render_report(data, heading, accent)).decode("ascii")
+
+
 def positive(argv, index, default):
     try:
         value = float(argv[index])
@@ -203,12 +222,18 @@ def threshold(argv, index, default):
 
 def main(argv):
     address = argv[0] if argv else ""
+    max_loss = threshold(argv, 3, 5.0)
     data = collect(address, positive(argv, 1, 60))
     try:
         save(OUTPUT_DIR, address, data["report"], positive(argv, 2, 30))
-        store_state(OUTPUT_DIR, address, data, threshold(argv, 3, 5.0))
+        store_state(OUTPUT_DIR, address, data, max_loss)
     except OSError as exc:
         data["warning"] = "relatório não salvo em disco: %s" % exc
+    try:  # depois de gravar o estado: a imagem vai só ao Zabbix, não para os arquivos
+        data["image"] = image_for(data, max_loss)
+    except Exception as exc:  # a imagem é um extra: nunca derruba a coleta
+        previous = data.get("warning")
+        data["warning"] = (previous + "; " if previous else "") + "imagem não gerada: %s" % exc
     print(json.dumps(data))  # ASCII puro: independe do locale do servidor
     return 0
 
