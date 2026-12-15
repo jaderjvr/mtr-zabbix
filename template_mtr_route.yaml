@@ -16,7 +16,7 @@ zabbix_export:
         - uuid: 3a66de99addb4c93b479c50849eb28f6
           name: 'MTR: coleta (JSON)'
           type: EXTERNAL
-          key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}"]'
+          key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}","{$MTR.LOSS.MAX}"]'
           delay: 5m
           timeout: '{$MTR.TIMEOUT}'
           history: 1d
@@ -36,7 +36,7 @@ zabbix_export:
               parameters:
                 - $.status
           master_item:
-            key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}"]'
+            key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}","{$MTR.LOSS.MAX}"]'
           tags:
             - tag: component
               value: mtr
@@ -61,7 +61,7 @@ zabbix_export:
               parameters:
                 - $.error
           master_item:
-            key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}"]'
+            key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}","{$MTR.LOSS.MAX}"]'
           tags:
             - tag: component
               value: mtr
@@ -76,7 +76,7 @@ zabbix_export:
               parameters:
                 - $.warning
           master_item:
-            key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}"]'
+            key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}","{$MTR.LOSS.MAX}"]'
           tags:
             - tag: component
               value: mtr
@@ -91,7 +91,7 @@ zabbix_export:
               parameters:
                 - $.report
           master_item:
-            key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}"]'
+            key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}","{$MTR.LOSS.MAX}"]'
           tags:
             - tag: component
               value: mtr
@@ -106,7 +106,7 @@ zabbix_export:
                 - $.start.hop
               error_handler: DISCARD_VALUE
           master_item:
-            key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}"]'
+            key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}","{$MTR.LOSS.MAX}"]'
           tags:
             - tag: component
               value: mtr
@@ -122,7 +122,7 @@ zabbix_export:
                 - $.start.ip
               error_handler: DISCARD_VALUE
           master_item:
-            key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}"]'
+            key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}","{$MTR.LOSS.MAX}"]'
           tags:
             - tag: component
               value: mtr
@@ -139,7 +139,7 @@ zabbix_export:
                 - $.dst.latency
               error_handler: DISCARD_VALUE
           master_item:
-            key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}"]'
+            key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}","{$MTR.LOSS.MAX}"]'
           tags:
             - tag: component
               value: mtr
@@ -156,7 +156,7 @@ zabbix_export:
                 - $.dst.loss
               error_handler: DISCARD_VALUE
           master_item:
-            key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}"]'
+            key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}","{$MTR.LOSS.MAX}"]'
           tags:
             - tag: component
               value: mtr
@@ -167,6 +167,9 @@ zabbix_export:
               event_name: 'MTR: perda de {ITEM.LASTVALUE1} até {HOST.NAME}, começando no salto {?last(//mtr.start.hop)} ({?last(//mtr.start.ip)})'
               opdata: 'Salto {ITEM.LASTVALUE2} ({ITEM.LASTVALUE3}), perda {ITEM.LASTVALUE1}'
               priority: AVERAGE
+              tags:
+                - tag: mtr
+                  value: perda
       discovery_rules:
         - uuid: 4e9b6a93f7fd47ff80f408ee186dd9a0
           name: 'MTR: saltos da rota'
@@ -179,7 +182,7 @@ zabbix_export:
                 - $.hops
               error_handler: DISCARD_VALUE
           master_item:
-            key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}"]'
+            key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}","{$MTR.LOSS.MAX}"]'
           lld_macro_paths:
             - lld_macro: '{#HOP}'
               path: $.hop
@@ -196,7 +199,7 @@ zabbix_export:
                     - '$.hops[?(@.hop=={#HOP})].ip.first()'
                   error_handler: DISCARD_VALUE
               master_item:
-                key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}"]'
+                key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}","{$MTR.LOSS.MAX}"]'
               tags:
                 - tag: hop
                   value: '{#HOP}'
@@ -213,7 +216,7 @@ zabbix_export:
                     - '$.hops[?(@.hop=={#HOP})].loss.first()'
                   error_handler: DISCARD_VALUE
               master_item:
-                key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}"]'
+                key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}","{$MTR.LOSS.MAX}"]'
               tags:
                 - tag: hop
                   value: '{#HOP}'
@@ -230,7 +233,7 @@ zabbix_export:
                     - '$.hops[?(@.hop=={#HOP})].latency.first()'
                   error_handler: DISCARD_VALUE
               master_item:
-                key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}"]'
+                key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}","{$MTR.LOSS.MAX}"]'
               tags:
                 - tag: hop
                   value: '{#HOP}'

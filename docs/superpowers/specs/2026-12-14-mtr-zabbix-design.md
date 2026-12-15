@@ -19,3 +19,14 @@ do host a cada 5 minutos, guarda a saída e informa em qual salto a perda começ
 - Relatório em texto no Zabbix e em `/var/lib/mtr-zabbix`, apagado após 30 dias.
 - Gatilhos: perda no destino (macro, padrão 5%), falha na coleta, sem dados.
 - Cada coleta ocupa um poller por cerca de 1 minuto.
+
+## Alerta no Discord (adicionado em 2026-12-15)
+- Perda acima do limite ou host indisponível envia ao Discord duas imagens PNG, uma abaixo da outra:
+  o último MTR sem problema e o MTR atual.
+- `mtr_route.py` guarda `last.json` e `baseline.json` por host (4º argumento: perda máxima).
+- `alertscripts/mtr_discord.py` (tipo de mídia Script) lê os dois arquivos, desenha com
+  `mtr_image.py` (PNG só com a biblioteca padrão, fonte de pontos, sem acentos) e envia ao webhook.
+- O alerta de perda tem a tag `mtr=perda`; a ação do Zabbix filtra por ela. Mídia e ação são
+  configuradas uma vez na interface (template não cria ações).
+- Alternativas descartadas: Pillow (dependência e fontes variam por distro) e texto em bloco de
+  código (o usuário pediu imagem).

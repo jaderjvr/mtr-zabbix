@@ -42,6 +42,15 @@ install -m 0755 "$HERE/externalscripts/mtr_route.py" "$DEST/mtr_route.py"
 install -d -o zabbix -g zabbix -m 0750 "$DATA"
 echo "Script instalado em $DEST/mtr_route.py"
 
+# Scripts de alerta (Discord): AlertScriptsPath do zabbix_server.conf ou o padrão.
+ALERTS=
+[ -r "$CONF" ] && ALERTS=$(sed -n 's/^AlertScriptsPath=//p' "$CONF" | tail -n 1)
+ALERTS=${ALERTS:-/usr/lib/zabbix/alertscripts}
+[ -d "$ALERTS" ] || die "pasta $ALERTS não existe. Veja AlertScriptsPath no zabbix_server.conf e crie-a (mkdir -p) ou ajuste o arquivo."
+install -m 0755 "$HERE/alertscripts/mtr_discord.py" "$ALERTS/mtr_discord.py"
+install -m 0644 "$HERE/alertscripts/mtr_image.py" "$ALERTS/mtr_image.py"
+echo "Alerta Discord instalado em $ALERTS"
+
 check() {
     su -s /bin/sh zabbix -c "$DEST/mtr_route.py 127.0.0.1 3 30" 2>/dev/null | grep -q '"status": 1'
 }
@@ -56,8 +65,15 @@ if ! check; then
     fi
     check || die "a coleta de teste falhou. Veja o erro com: su -s /bin/sh zabbix -c '$DEST/mtr_route.py 127.0.0.1 3'"
 fi
-rm -rf "$DATA/127.0.0.1"
+
+echo "Testando o desenho das imagens do alerta..."
+TMP=$(mktemp -d)
+chown zabbix "$TMP"
+su -s /bin/sh zabbix -c "'$ALERTS/mtr_discord.py' --preview 127.0.0.1 '$TMP'" \
+    && [ -s "$TMP/agora.png" ] || { rm -rf "$TMP"; die "o script de alerta falhou ao gerar a imagem de teste."; }
+rm -rf "$TMP" "$DATA/127.0.0.1"
 
 echo
 echo "Instalação concluída."
-echo "Próximo passo: importe template_mtr_route.yaml no Zabbix (Coleta de dados > Templates > Importar)."
+echo "Próximos passos: importe template_mtr_route.yaml e mediatype_mtr_discord.yaml no Zabbix"
+echo "e configure o canal do Discord (veja o README, seção Alertas no Discord)."

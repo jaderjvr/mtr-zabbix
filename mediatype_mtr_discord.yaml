@@ -1,0 +1,28 @@
+zabbix_export:
+  version: '7.0'
+  media_types:
+    - name: MTR Discord
+      type: SCRIPT
+      script_name: mtr_discord.py
+      parameters:
+        - sortorder: '0'
+          value: '{ALERT.SENDTO}'
+        - sortorder: '1'
+          value: '{HOST.NAME}'
+        - sortorder: '2'
+          value: '{HOST.CONN}'
+        - sortorder: '3'
+          value: '{EVENT.NAME}'
+        - sortorder: '4'
+          value: '{EVENT.SEVERITY}'
+      message_templates:
+        - event_source: TRIGGERS
+          operation_mode: PROBLEM
+          subject: 'Problema: {EVENT.NAME}'
+          message: |
+            {EVENT.NAME}
+            Host: {HOST.NAME}
+            Severidade: {EVENT.SEVERITY}
+      description: |
+        Envia ao Discord o MTR anterior ao problema e o MTR atual, como imagens.
+        No usuário, preencha "Enviar para" com a URL do webhook do canal.

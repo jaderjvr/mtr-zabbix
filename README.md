@@ -19,10 +19,12 @@ Sem `git`: `sudo apt install git` (Debian/Ubuntu) ou `sudo dnf install git` (RHE
 
 O `install.sh` faz tudo sozinho:
 - instala `mtr` e `python3` (apt, dnf, yum ou apk);
-- copia `mtr_route.py` para a pasta `ExternalScripts` do Zabbix (lida do `zabbix_server.conf`);
+- copia `mtr_route.py` para a pasta `ExternalScripts` e os scripts do alerta (`mtr_discord.py`,
+  `mtr_image.py`) para a pasta `AlertScriptsPath`, ambas lidas do `zabbix_server.conf`;
 - cria `/var/lib/mtr-zabbix` para os relatórios;
 - ajusta a permissão do `mtr-packet` se faltar;
-- faz uma coleta de teste como usuário `zabbix` e termina com **"Instalação concluída."**.
+- faz uma coleta de teste e um teste de desenho da imagem como usuário `zabbix`, e termina com
+  **"Instalação concluída."**.
 
 Se a pasta de scripts não for a padrão: `sudo ./install.sh /caminho/externalscripts`.
 Para atualizar depois: `git pull && sudo ./install.sh`.
@@ -43,6 +45,37 @@ O host precisa de uma interface com IP ou DNS. Em até 5 minutos os itens `MTR:`
 > Se o Zabbix Server roda em Docker, o `install.sh` não serve: `mtr`, `python3` e
 > `mtr_route.py` precisam estar dentro da imagem do servidor.
 
+## Alertas no Discord (imagem do MTR antes e depois do problema)
+
+Quando um host tem perda acima do limite ou fica indisponível, o Zabbix envia ao canal do Discord
+uma mensagem com **duas imagens, uma abaixo da outra**: o último MTR sem problema ("Antes do
+problema") e o MTR da coleta em que o problema foi visto ("Agora"), com o salto onde a perda
+começou destacado. A imagem é sem acentos (a fonte é embutida, sem instalar nada). Se o host
+nunca teve uma coleta saudável, só a imagem "Agora" é enviada, com um aviso.
+
+Configuração, uma vez só (o servidor precisa de saída HTTPS para `discord.com`):
+
+1. **Discord:** no canal, **Editar canal → Integrações → Webhooks → Novo webhook → Copiar URL**.
+   Trate a URL como senha: não a coloque no repositório.
+2. **Zabbix, importar a mídia:** **Alertas → Tipos de mídia → Importar** → `mediatype_mtr_discord.yaml`.
+3. **Zabbix, cadastrar o canal:** em **Usuários → Usuários**, abra o usuário (ou um usuário "NOC"
+   dedicado) → aba **Mídia → Adicionar**: tipo **MTR Discord**, **Enviar para** = a URL do webhook.
+   O usuário precisa ter permissão de leitura nos hosts, senão o Zabbix não envia.
+4. **Zabbix, criar a ação:** **Alertas → Ações → Ações de gatilho → Criar ação**:
+   - Condição: **Nome da tag** igual a `mtr` (só o alerta de perda de pacotes tem essa tag)
+   - Operação: **Enviar mensagem** ao usuário do passo 3, **Enviar somente para: MTR Discord**
+
+Testar: depois de uma coleta com perda, veja o resultado em **Relatórios → Relatório de ações**.
+Para ver as imagens sem enviar nada:
+
+```bash
+sudo -u zabbix /usr/lib/zabbix/alertscripts/mtr_discord.py --preview IP_DO_HOST /tmp
+```
+
+Gera `/tmp/antes.png` e `/tmp/agora.png` a partir das últimas coletas guardadas.
+Indisponibilidade total entra no mesmo alerta (perda de 100%): a imagem "Agora" mostra até
+onde a rota chegou.
+
 ## Onde ver o resultado (Dados recentes do host)
 
 | Item | Conteúdo |
@@ -53,7 +86,8 @@ O host precisa de uma interface com IP ou DNS. Em até 5 minutos os itens `MTR:`
 | MTR: perda / latência até o destino | para gráficos |
 | MTR: salto N - IP, perda, latência | um conjunto por salto |
 
-Cópias dos relatórios ficam em `/var/lib/mtr-zabbix/<endereço>/` por 30 dias.
+Cópias dos relatórios ficam em `/var/lib/mtr-zabbix/<endereço>/` por 30 dias, junto com
+`last.json` (última coleta) e `baseline.json` (última sem problema, usada no alerta do Discord).
 
 ## Como a perda é interpretada
 
@@ -69,7 +103,7 @@ Se o destino bloqueia ICMP, a perda aparecerá como 100%.
 | Macro | Padrão | Uso |
 |---|---|---|
 | `{$MTR.COUNT}` | 60 | pacotes por coleta |
-| `{$MTR.LOSS.MAX}` | 5 | % de perda para alertar |
+| `{$MTR.LOSS.MAX}` | 5 | % de perda para alertar; acima disso a coleta deixa de ser a "anterior ao problema" |
 | `{$MTR.TIMEOUT}` | 120s | maior que `MTR.COUNT` + 45 |
 | `{$MTR.KEEP.DAYS}` | 30 | retenção dos arquivos |
 

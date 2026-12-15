@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """External check do Zabbix: roda o MTR até um host e informa onde a perda começou.
 
-Uso: mtr_route.py <endereço> [pacotes] [dias_de_retenção]
+Uso: mtr_route.py <endereço> [pacotes] [dias_de_retenção] [perda_máxima_%]
 Imprime sempre um JSON e termina com código 0, para o erro chegar ao Zabbix.
 """
 import ipaddress
@@ -103,7 +103,7 @@ def render(address, dest_ip, hops, result):
 
 
 def failure(address, message):
-    return {"status": 0, "error": message, "warning": "",
+    return {"status": 0, "error": message, "warning": "", "address": address, "time": int(time.time()),
             "report": "MTR até %s em %s\nErro: %s"
                       % (address, time.strftime("%Y-%m-%d %H:%M:%S %z"), message)}
 
@@ -127,6 +127,8 @@ def collect(address, count):
         "status": 1,
         "error": "",
         "warning": "",
+        "address": address,
+        "time": int(time.time()),
         "dst": {"ip": dest_ip, "loss": result.loss, "latency": result.latency,
                 "reached": int(result.reached)},
         "start": {"hop": start.n if start else 0, "ip": start.ip if start else "",
@@ -148,9 +150,13 @@ def cleanup(base, days):
                 pass  # outra coleta apagou antes
 
 
+def folder_name(address):
+    """Nome da pasta do host em OUTPUT_DIR (o script de alerta usa a mesma regra)."""
+    return re.sub(r"[^A-Za-z0-9_.-]", "_", address).lstrip(".") or "_"
+
+
 def save(base, address, text, days):
-    folder = re.sub(r"[^A-Za-z0-9_.-]", "_", address).lstrip(".") or "_"
-    path = os.path.join(base, folder)
+    path = os.path.join(base, folder_name(address))
     os.makedirs(path, exist_ok=True)
     name = time.strftime("%Y-%m-%d_%H%M%S") + ".txt"
     with open(os.path.join(path, name), "w", encoding="utf-8") as f:
@@ -158,12 +164,39 @@ def save(base, address, text, days):
     cleanup(base, days)
 
 
+def write_json(path, data):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(tmp, path)  # troca atômica: o script de alerta nunca lê um arquivo pela metade
+
+
+def store_state(base, address, data, max_loss):
+    """Guarda a última coleta (last.json) e a última sem problema (baseline.json).
+
+    O baseline é o "MTR anterior ao problema" mostrado no alerta do Discord.
+    """
+    path = os.path.join(base, folder_name(address))
+    os.makedirs(path, exist_ok=True)
+    write_json(os.path.join(path, "last.json"), data)
+    if data.get("status") == 1 and data["dst"]["loss"] <= max_loss:
+        write_json(os.path.join(path, "baseline.json"), data)
+
+
 def positive(argv, index, default):
     try:
-        value = int(argv[index])
+        value = float(argv[index])
     except (IndexError, ValueError):
         return default
-    return value if value > 0 else default
+    return int(value) if value > 0 else default
+
+
+def threshold(argv, index, default):
+    try:
+        value = float(argv[index])
+    except (IndexError, ValueError):
+        return default
+    return value if value >= 0 else default
 
 
 def main(argv):
@@ -171,6 +204,7 @@ def main(argv):
     data = collect(address, positive(argv, 1, 60))
     try:
         save(OUTPUT_DIR, address, data["report"], positive(argv, 2, 30))
+        store_state(OUTPUT_DIR, address, data, threshold(argv, 3, 5.0))
     except OSError as exc:
         data["warning"] = "relatório não salvo em disco: %s" % exc
     print(json.dumps(data))  # ASCII puro: independe do locale do servidor
