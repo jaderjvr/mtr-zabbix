@@ -278,6 +278,33 @@ zabbix_export:
         - macro: '{$MTR.TIMEOUT}'
           value: 120s
           description: Tempo limite do item; precisa ser maior que MTR.COUNT + 45 segundos
+      dashboards:
+        - uuid: 59a6fb5260224cf6bf1e970ee542627a
+          name: 'Rota MTR'
+          pages:
+            - widgets:
+                - type: itemhistory
+                  name: 'Rota atual (MTR)'
+                  width: '24'
+                  height: '12'
+                  fields:
+                    - type: ITEM
+                      name: columns.0.itemid
+                      value:
+                        host: 'Template MTR Route'
+                        key: mtr.image
+                    - type: STRING
+                      name: columns.0.name
+                      value: 'Rota atual (MTR)'
+                    - type: INTEGER
+                      name: columns.0.show_thumbnail
+                      value: '1'
+                    - type: INTEGER
+                      name: show_column_header
+                      value: '0'
+                    - type: INTEGER
+                      name: show_lines
+                      value: '1'
       valuemaps:
         - uuid: b797a39a040141e6a9664621b0f8ea57
           name: MTR status

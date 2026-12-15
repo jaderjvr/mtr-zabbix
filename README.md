@@ -129,15 +129,23 @@ Cada host fica com poucas linhas, de propósito:
 
 | Item | Conteúdo |
 |---|---|
-| **MTR: imagem da rota** | a imagem do MTR da última coleta (verde sem problema, vermelha com problema), com todos os saltos |
+| **MTR: imagem da rota** | a imagem do MTR da última coleta (verde sem problema, vermelha com problema), com todos os saltos; aparece no painel "Rota MTR" do host |
 | MTR: relatório | o mesmo relatório em texto |
 | MTR: salto / IP onde a perda começou | 0 e vazio quando não há perda |
 | MTR: perda / latência até o destino | para gráficos e alertas |
 | MTR: status, erro e aviso da coleta | saúde da coleta |
 | MTR: coleta (JSON) | dado bruto da coleta, que não fica no histórico |
 
-A imagem aparece no item **MTR: imagem da rota** (abra o item ou o seu histórico). Ela é guardada por
-`{$MTR.IMAGE.KEEP}` (2 dias por padrão, cerca de 14 KB por coleta).
+**Como ver a imagem.** Nos Dados recentes e no Histórico o Zabbix só mostra o texto "valor binário": ele
+exibe imagens apenas no widget "Histórico do item" de um painel. O template já traz esse painel pronto:
+**Monitoramento → Hosts → clique no host → Painéis → "Rota MTR"**. O painel mostra uma miniatura da
+última coleta; clique nela (ou em **Mostrar**) para abrir a imagem inteira. Se você importou o template
+sem a opção "Painéis do template", reimporte com ela marcada (vem marcada por padrão).
+
+Para montar à mão num painel seu: widget **Histórico do item** → coluna → item **MTR: imagem da rota**
+→ marque **Mostrar miniatura**.
+
+A imagem é guardada por `{$MTR.IMAGE.KEEP}` (2 dias por padrão, cerca de 14 KB por coleta).
 
 **Itens por salto (IP, perda e latência de cada salto) vêm desligados**, para não encher a tela
 (um caminho de 30 saltos viraria 90 linhas). A imagem e o relatório já mostram todos os saltos. Se você
