@@ -138,11 +138,10 @@ def summary(data):
         out.append(("PERDA INICIOU NO SALTO %d (%s)" % (start["hop"], clean(start["ip"])), RED))
         if start["previous_ip"]:
             out.append(("DEPOIS DE %s" % clean(start["previous_ip"]), TEXT))
-    elif not dst["reached"]:
-        out.append(("DESTINO NAO ALCANCADO", RED))
-        out.append(("ULTIMO SALTO A RESPONDER: %s" % clean(start["previous_ip"]), TEXT))
-    else:
+    elif dst["reached"]:
         out.append(("SEM PERDA ATE O DESTINO", GREEN))
+    if not dst["reached"]:
+        out.append(("DESTINO NAO ALCANCADO", RED))
     out.append(("PERDA NO DESTINO %.1f%%  LATENCIA %.1f MS" % (dst["loss"], dst["latency"]), DIM))
     return out
 

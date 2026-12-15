@@ -66,6 +66,8 @@ def analyze(hops, dest_ip):
     if start:
         previous_ip = hops[first - 1].ip if first > 0 else ""
     elif not reached:
+        # Destino não respondeu e nenhum salto mostra perda: ela começa depois do último que respondeu.
+        start = Hop(last.n + 1, "???", 100.0, 0.0)
         previous_ip = last.ip
     else:
         previous_ip = ""

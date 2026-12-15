@@ -162,7 +162,7 @@ zabbix_export:
               value: mtr
           triggers:
             - uuid: 4114d7d92aec47f6a20022487c09b74c
-              expression: 'last(/Template MTR Route/mtr.dst.loss)>{$MTR.LOSS.MAX} and last(/Template MTR Route/mtr.start.hop)>=0 and length(last(/Template MTR Route/mtr.start.ip))>=0'
+              expression: 'last(/Template MTR Route/mtr.dst.loss)>{$MTR.LOSS.MAX} and last(/Template MTR Route/mtr.start.hop)>0 and length(last(/Template MTR Route/mtr.start.ip))>0'
               name: 'MTR: perda de pacotes até {HOST.NAME}'
               event_name: 'MTR: perda de {ITEM.LASTVALUE1} até {HOST.NAME}, começando no salto {?last(//mtr.start.hop)} ({?last(//mtr.start.ip)})'
               opdata: 'Salto {ITEM.LASTVALUE2} ({ITEM.LASTVALUE3}), perda {ITEM.LASTVALUE1}'

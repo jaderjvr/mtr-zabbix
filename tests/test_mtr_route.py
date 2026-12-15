@@ -45,7 +45,7 @@ class AnalyzeTest(unittest.TestCase):
 
     def test_unreachable_when_last_responder_has_no_loss(self):
         r = m.analyze(hops(0, 0), "8.8.8.8")
-        self.assertEqual((r.loss, r.start, r.previous_ip), (100, None, "10.0.0.2"))
+        self.assertEqual((r.loss, r.start.n, r.start.ip, r.previous_ip), (100, 3, "???", "10.0.0.2"))
 
     def test_parse_report_coerces_strings(self):
         self.assertEqual(m.parse_report(mtr_json(0))[0].n, 1)
