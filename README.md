@@ -3,28 +3,45 @@
 O servidor Zabbix roda o MTR até o IP de cada host com o template, a cada 5 minutos, e informa
 em qual salto a perda de pacotes começou.
 
-## Instalação (no servidor Zabbix, Linux)
+## Instalação
 
-Tudo vem num arquivo só: `dist/install-mtr-zabbix.sh` (gerado por `./build.sh`).
+Requisitos: servidor Zabbix 7.0 em Linux (instalado direto no sistema, não em contêiner) e acesso root.
 
-1. Envie para a VPS e rode como root:
+### 1. No servidor Zabbix: clonar e instalar
 
-   ```bash
-   scp dist/install-mtr-zabbix.sh usuario@IP_DA_VPS:/tmp/
-   ssh -t usuario@IP_DA_VPS 'sudo sh /tmp/install-mtr-zabbix.sh'
-   ```
+```bash
+git clone https://github.com/jaderjvr/mtr-zabbix.git
+cd mtr-zabbix
+sudo ./install.sh
+```
 
-   Ele instala `mtr` e `python3` (apt, dnf, yum ou apk), copia o script para a pasta
-   `ExternalScripts` do Zabbix, cria `/var/lib/mtr-zabbix`, ajusta a permissão do `mtr-packet`
-   se preciso e faz uma coleta de teste. Pode ser rodado de novo para atualizar.
-   Se a pasta não for a padrão: `sh install-mtr-zabbix.sh /caminho/externalscripts`.
-2. Extraia o template do próprio instalador (ou use `template_mtr_route.yaml`):
-   `sh install-mtr-zabbix.sh --template > template_mtr_route.yaml`
-3. No Zabbix: **Coleta de dados → Templates → Importar**.
-4. Vincule o **Template MTR Route** aos hosts. O host precisa de uma interface com IP ou DNS.
+Sem `git`: `sudo apt install git` (Debian/Ubuntu) ou `sudo dnf install git` (RHEL/Rocky).
 
-Se o servidor Zabbix roda em contêiner, o instalador não serve: `mtr`, `python3` e o script
-precisam estar dentro da imagem.
+O `install.sh` faz tudo sozinho:
+- instala `mtr` e `python3` (apt, dnf, yum ou apk);
+- copia `mtr_route.py` para a pasta `ExternalScripts` do Zabbix (lida do `zabbix_server.conf`);
+- cria `/var/lib/mtr-zabbix` para os relatórios;
+- ajusta a permissão do `mtr-packet` se faltar;
+- faz uma coleta de teste como usuário `zabbix` e termina com **"Instalação concluída."**.
+
+Se a pasta de scripts não for a padrão: `sudo ./install.sh /caminho/externalscripts`.
+Para atualizar depois: `git pull && sudo ./install.sh`.
+
+### 2. Na interface web do Zabbix: importar o template
+
+1. Baixe o [template_mtr_route.yaml](https://raw.githubusercontent.com/jaderjvr/mtr-zabbix/main/template_mtr_route.yaml)
+   no computador onde você abre o Zabbix (botão direito → Salvar como).
+2. **Coleta de dados → Templates → Importar** → escolha o arquivo → **Importar**.
+
+### 3. Vincular aos hosts
+
+Em cada host a monitorar: **Templates → Vincular novos templates → Template MTR Route**.
+O host precisa de uma interface com IP ou DNS. Em até 5 minutos os itens `MTR:` aparecem em
+**Monitoramento → Dados recentes** (para não esperar, use **Executar agora** no item
+"MTR: coleta (JSON)").
+
+> Se o Zabbix Server roda em Docker, o `install.sh` não serve: `mtr`, `python3` e
+> `mtr_route.py` precisam estar dentro da imagem do servidor.
 
 ## Onde ver o resultado (Dados recentes do host)
 

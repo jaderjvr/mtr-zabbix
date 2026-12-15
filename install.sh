@@ -1,23 +1,17 @@
 #!/bin/sh
-# Instalador do MTR Route para Zabbix 7.0 (arquivo único; o script e o template vão embutidos).
+# Instala o MTR Route no servidor Zabbix 7.0 (rode neste servidor, como root).
 #
-#   sudo sh install-mtr-zabbix.sh [pasta_externalscripts]   instala no servidor Zabbix
-#        sh install-mtr-zabbix.sh --template > template.yaml extrai o template para importar
+#   sudo ./install.sh [pasta_externalscripts]
 set -eu
 
-if [ "${1:-}" = "--template" ]; then
-    cat <<'MTR_TEMPLATE_EOF'
-@@TEMPLATE@@
-MTR_TEMPLATE_EOF
-    exit 0
-fi
-
+HERE=$(cd "$(dirname "$0")" && pwd)
 DATA=/var/lib/mtr-zabbix
 CONF=/etc/zabbix/zabbix_server.conf
 
 die() { echo "ERRO: $*" >&2; exit 1; }
 
-[ "$(id -u)" -eq 0 ] || die "rode como root (sudo sh $0)."
+[ "$(id -u)" -eq 0 ] || die "rode como root: sudo ./install.sh"
+[ -f "$HERE/externalscripts/mtr_route.py" ] || die "execute o instalador de dentro do repositório clonado."
 id zabbix >/dev/null 2>&1 || die "usuário 'zabbix' não existe. O Zabbix Server está instalado neste sistema? (Em Docker, veja o README.)"
 
 # Pasta dos scripts externos: argumento, ExternalScripts do zabbix_server.conf ou o padrão.
@@ -26,7 +20,7 @@ if [ -z "$DEST" ] && [ -r "$CONF" ]; then
     DEST=$(sed -n 's/^ExternalScripts=//p' "$CONF" | tail -n 1)
 fi
 DEST=${DEST:-/usr/lib/zabbix/externalscripts}
-[ -d "$DEST" ] || die "pasta $DEST não existe. Informe a correta: sh $0 /caminho/externalscripts"
+[ -d "$DEST" ] || die "pasta $DEST não existe. Informe a correta: sudo ./install.sh /caminho/externalscripts"
 
 # Dependências
 if ! command -v mtr >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then
@@ -44,10 +38,7 @@ if ! command -v mtr >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; the
     fi
 fi
 
-cat > "$DEST/mtr_route.py" <<'MTR_SCRIPT_EOF'
-@@SCRIPT@@
-MTR_SCRIPT_EOF
-chmod 0755 "$DEST/mtr_route.py"
+install -m 0755 "$HERE/externalscripts/mtr_route.py" "$DEST/mtr_route.py"
 install -d -o zabbix -g zabbix -m 0750 "$DATA"
 echo "Script instalado em $DEST/mtr_route.py"
 
@@ -69,5 +60,4 @@ rm -rf "$DATA/127.0.0.1"
 
 echo
 echo "Instalação concluída."
-echo "Próximo passo: importe o template no Zabbix (Coleta de dados > Templates > Importar)."
-echo "Para extraí-lo deste arquivo:  sh $0 --template > template_mtr_route.yaml"
+echo "Próximo passo: importe template_mtr_route.yaml no Zabbix (Coleta de dados > Templates > Importar)."
