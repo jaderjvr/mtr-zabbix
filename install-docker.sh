@@ -120,6 +120,12 @@ echo "Testando o desenho das imagens do alerta..."
 docker exec -u zabbix "$ID" sh -c \
     'mkdir -p /tmp/p && /usr/lib/zabbix/alertscripts/mtr_discord.py --preview 127.0.0.1 /tmp/p && test -s /tmp/p/agora.png; r=$?; rm -rf /tmp/p /var/lib/mtr-zabbix/127.0.0.1; exit $r' \
     || die "o script de alerta falhou ao gerar a imagem de teste."
+BACKEND=$(docker exec -u zabbix -w /usr/lib/zabbix/alertscripts "$ID" python3 -c 'import mtr_image; print(mtr_image.default_backend().name)' 2>/dev/null || true)
+if [ "$BACKEND" = "pillow" ]; then
+    echo "Imagens: fonte Selawik (com acentos)."
+else
+    echo "Imagens: fonte de pontos (sem acentos), pois o Pillow não está disponível na imagem."
+fi
 
 echo
 echo "Instalação concluída."

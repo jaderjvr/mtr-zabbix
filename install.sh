@@ -38,8 +38,26 @@ if ! command -v mtr >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; the
     fi
 fi
 
+# Pillow desenha as imagens com fonte de verdade. Sem ele o alerta continua funcionando, com a fonte de pontos.
+if ! python3 -c "import PIL" >/dev/null 2>&1; then
+    echo "Instalando o Pillow (fonte de verdade nas imagens)..."
+    if command -v apt-get >/dev/null 2>&1; then
+        DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-pil
+    elif command -v dnf >/dev/null 2>&1; then
+        dnf install -y -q python3-pillow
+    elif command -v yum >/dev/null 2>&1; then
+        yum install -y -q python3-pillow
+    elif command -v apk >/dev/null 2>&1; then
+        apk add --no-cache py3-pillow
+    else
+        false
+    fi || echo "AVISO: não consegui instalar o Pillow; as imagens usarão a fonte de pontos (sem acentos)."
+fi
+
 install -m 0755 "$HERE/externalscripts/mtr_route.py" "$DEST/mtr_route.py"
 install -m 0644 "$HERE/alertscripts/mtr_image.py" "$DEST/mtr_image.py"
+install -d -m 0755 "$DEST/fonts"
+install -m 0644 "$HERE"/alertscripts/fonts/* "$DEST/fonts/"
 install -d -o zabbix -g zabbix -m 0750 "$DATA"
 echo "Script instalado em $DEST/mtr_route.py"
 
@@ -50,6 +68,8 @@ ALERTS=${ALERTS:-/usr/lib/zabbix/alertscripts}
 [ -d "$ALERTS" ] || die "pasta $ALERTS não existe. Veja AlertScriptsPath no zabbix_server.conf e crie-a (mkdir -p) ou ajuste o arquivo."
 install -m 0755 "$HERE/alertscripts/mtr_discord.py" "$ALERTS/mtr_discord.py"
 install -m 0644 "$HERE/alertscripts/mtr_image.py" "$ALERTS/mtr_image.py"
+install -d -m 0755 "$ALERTS/fonts"
+install -m 0644 "$HERE"/alertscripts/fonts/* "$ALERTS/fonts/"
 echo "Alerta Discord instalado em $ALERTS"
 
 check() {
@@ -73,6 +93,12 @@ chown zabbix "$TMP"
 su -s /bin/sh zabbix -c "'$ALERTS/mtr_discord.py' --preview 127.0.0.1 '$TMP'" \
     && [ -s "$TMP/agora.png" ] || { rm -rf "$TMP"; die "o script de alerta falhou ao gerar a imagem de teste."; }
 rm -rf "$TMP" "$DATA/127.0.0.1"
+BACKEND=$(su -s /bin/sh zabbix -c "cd '$ALERTS' && python3 -c 'import mtr_image; print(mtr_image.default_backend().name)'" 2>/dev/null || true)
+if [ "$BACKEND" = "pillow" ]; then
+    echo "Imagens: fonte Selawik (com acentos)."
+else
+    echo "Imagens: fonte de pontos (sem acentos). Instale o Pillow (python3-pil / python3-pillow / py3-pillow) para a fonte de verdade."
+fi
 
 echo
 echo "Instalação concluída."

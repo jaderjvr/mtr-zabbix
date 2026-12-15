@@ -19,7 +19,7 @@ sudo ./install.sh
 Sem `git`: `sudo apt install git` (Debian/Ubuntu) ou `sudo dnf install git` (RHEL/Rocky).
 
 O `install.sh` faz tudo sozinho:
-- instala `mtr` e `python3` (apt, dnf, yum ou apk);
+- instala `mtr`, `python3` e o Pillow (`python3-pil`), que desenha as imagens com fonte de verdade (apt, dnf, yum ou apk);
 - copia `mtr_route.py` para a pasta `ExternalScripts` e os scripts do alerta (`mtr_discord.py`,
   `mtr_image.py`) para a pasta `AlertScriptsPath`, ambas lidas do `zabbix_server.conf`;
 - cria `/var/lib/mtr-zabbix` para os relatórios;
@@ -34,7 +34,7 @@ Para atualizar depois: `git pull && sudo ./install.sh`.
 
 O `mtr` e o `python3` precisam estar **dentro do contêiner do Zabbix Server**, e pacotes
 instalados à mão lá somem quando o contêiner é recriado. Por isso o instalador constrói uma imagem
-derivada da que você já usa (com `mtr`, `python3`, a permissão do `mtr-packet` e os scripts) e
+derivada da que você já usa (com `mtr`, `python3`, o Pillow, a permissão do `mtr-packet`, a fonte e os scripts) e
 recria só o serviço do servidor.
 
 ```bash
@@ -97,7 +97,7 @@ O host precisa de uma interface com IP ou DNS. Em até 5 minutos os itens `MTR:`
 Quando um host tem perda acima do limite ou fica indisponível, o Zabbix envia ao canal do Discord
 uma mensagem com **duas imagens, uma abaixo da outra**: o último MTR sem problema ("Antes do
 problema") e o MTR da coleta em que o problema foi visto ("Agora"), com o salto onde a perda
-começou destacado. A imagem é sem acentos (a fonte é embutida, sem instalar nada). Se o host
+começou destacado (veja "As imagens" abaixo). Se o host
 nunca teve uma coleta saudável, só a imagem "Agora" é enviada, com um aviso.
 
 Configuração, uma vez só (o servidor precisa de saída HTTPS para `discord.com`):
@@ -145,13 +145,28 @@ sem a opção "Painéis do template", reimporte com ela marcada (vem marcada por
 Para montar à mão num painel seu: widget **Histórico do item** → coluna → item **MTR: imagem da rota**
 → marque **Mostrar miniatura**.
 
-**ASN e nome DNS de cada salto.** O coletor chama o `mtr` com `--aslookup` (opção `-z`, mostra o ASN) e
-`--show-ips` (`-b`, mostra o IP e o nome DNS juntos). Na imagem e no relatório cada salto aparece com
-IP, ASN e, quando existe, o nome DNS (na imagem, numa segunda linha em cinza, e só em maiúsculas por
-causa da fonte). `AS???` ou `-` significa ASN desconhecido (IPs privados, por exemplo) e salto sem nome
-DNS fica sem a segunda linha. O servidor precisa conseguir fazer consultas DNS: o nome vem do DNS
-reverso e o ASN é consultado por DNS num serviço público (por padrão do `mtr`).
-Se você ligar os itens por salto, eles incluem também "salto N - ASN" e "salto N - nome DNS".
+**As imagens.** Cada salto ocupa **uma linha**, em colunas:
+
+```
+Salto | ASN | IP | DNS | Perda % | Env. | Último ms | Média ms | Melhor ms | Pior ms | Desv. ms
+```
+
+- **ASN e nome DNS:** o coletor chama o `mtr` com `--aslookup` (opção `-z`, mostra o ASN) e
+  `--show-ips` (`-b`, mostra o IP e o nome DNS juntos). `-` significa desconhecido (ASN de IP privado,
+  por exemplo, ou salto sem nome DNS). O servidor precisa conseguir fazer consultas DNS: o nome vem do
+  DNS reverso e o ASN é consultado por DNS num serviço público (padrão do `mtr`).
+- **Cores:** o salto onde a perda começou fica com fundo vermelho e a marca `>`; a perda que continua
+  até o destino é vermelha; a perda isolada no meio do caminho (limite de respostas do roteador) é amarela.
+- **Fonte:** a Selawik, que a própria Microsoft publica com licença aberta (SIL OFL) e é muito parecida com
+  a Segoe UI do Windows. Ela vai junto no repositório (`alertscripts/fonts/`). A fonte original do Windows
+  não pode ser redistribuída, e por isso não vem aqui.
+- **Fonte própria (por exemplo a Segoe UI):** copie o `.ttf` de um Windows seu para o servidor e use um
+  destes jeitos. Para o servidor em Docker, o segundo é o mais simples, porque a pasta de dados é um volume.
+  1. variáveis de ambiente `MTR_FONT` (normal) e `MTR_FONT_BOLD` (negrito) apontando para os arquivos;
+  2. os arquivos `fonts/regular.ttf` e `fonts/bold.ttf` dentro da pasta de dados (`/var/lib/mtr-zabbix`).
+- **Sem o Pillow**, o script continua funcionando e desenha com uma fonte de pontos embutida, só em
+  maiúsculas e sem acentos (mesmo layout). O instalador avisa qual das duas está em uso.
+- Se você ligar os itens por salto, eles incluem também "salto N - ASN" e "salto N - nome DNS".
 
 A imagem é guardada por `{$MTR.IMAGE.KEEP}` (2 dias por padrão, cerca de 14 KB por coleta).
 

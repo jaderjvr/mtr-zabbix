@@ -132,7 +132,8 @@ if __name__ == "__main__":
 
 class AsnAndDnsTest(unittest.TestCase):
     def hub(self, host, asn=None, count=1):
-        h = {"count": count, "host": host, "Loss%": 0.0, "Avg": 2.0}
+        h = {"count": count, "host": host, "Loss%": 0.0, "Avg": 2.0,
+             "Snt": 60, "Last": 1.5, "Best": 1.1, "Wrst": 9.9, "StDev": 0.7}
         if asn is not None:
             h["ASN"] = asn
         return h
@@ -184,3 +185,27 @@ class AsnAndDnsTest(unittest.TestCase):
         self.assertEqual(data["hops"][0]["ip"], "10.0.0.1")
         self.assertIn("AS15169", data["report"])
         self.assertIn("dns.google", data["report"])
+
+
+class LatencyColumnsTest(unittest.TestCase):
+    def test_parse_report_reads_all_latency_columns(self):
+        hop = m.parse_report({"report": {"hubs": [{"count": 1, "host": "10.0.0.1", "Loss%": 2.5, "Avg": 2.0,
+                                                   "Snt": 60, "Last": 1.5, "Best": 1.1, "Wrst": 9.9, "StDev": 0.7}]}})[0]
+        self.assertEqual((hop.sent, hop.last, hop.best, hop.worst, hop.stdev), (60, 1.5, 1.1, 9.9, 0.7))
+
+    def test_missing_latency_columns_default_to_zero(self):
+        hop = m.parse_report({"report": {"hubs": [{"count": 1, "host": "10.0.0.1", "Loss%": 0, "Avg": 2.0}]}})[0]
+        self.assertEqual((hop.sent, hop.last, hop.best, hop.worst, hop.stdev), (0, 0.0, 0.0, 0.0, 0.0))
+
+    def test_collect_output_has_latency_columns_and_text_report_has_the_requested_order(self):
+        out = json.dumps({"report": {"hubs": [{"count": 1, "host": "dns.google (8.8.8.8)", "ASN": "AS15169",
+                                                "Loss%": 0.0, "Avg": 2.0, "Snt": 60, "Last": 1.5,
+                                                "Best": 1.1, "Wrst": 9.9, "StDev": 0.7}]}})
+        with mock.patch.object(m.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, out, "")), \
+                mock.patch.object(m, "resolve", return_value="8.8.8.8"):
+            data = m.collect("8.8.8.8", 60)
+        hop = data["hops"][0]
+        self.assertEqual((hop["sent"], hop["last"], hop["best"], hop["worst"], hop["stdev"]), (60, 1.5, 1.1, 9.9, 0.7))
+        header = data["report"].splitlines()[1].split()
+        self.assertEqual(header[:5], ["salto", "asn", "ip", "dns", "perda%"])
+        self.assertEqual(header[5:], ["env", "último", "média", "melhor", "pior", "desv"])

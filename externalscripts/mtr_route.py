@@ -35,6 +35,11 @@ class Hop:
     avg: float
     name: str = ""   # nome DNS do salto, vazio se não houver
     asn: str = ""    # por exemplo "AS15169", vazio se desconhecido
+    sent: int = 0    # pacotes enviados (Snt)
+    last: float = 0.0
+    best: float = 0.0
+    worst: float = 0.0
+    stdev: float = 0.0
 
 
 @dataclass
@@ -64,7 +69,9 @@ def parse_report(data):
         ip, name = split_host(str(h["host"]))
         asn = str(h.get("ASN", ""))
         hops.append(Hop(int(h["count"]), ip, float(h["Loss%"]), float(h["Avg"]),
-                        name, "" if "?" in asn else asn))
+                        name, "" if "?" in asn else asn,
+                        int(h.get("Snt", 0)), float(h.get("Last", 0)), float(h.get("Best", 0)),
+                        float(h.get("Wrst", 0)), float(h.get("StDev", 0))))
     return hops
 
 
@@ -118,8 +125,10 @@ def run_mtr(ip, count):
 
 def render(address, dest_ip, hops, result):
     lines = ["MTR até %s (%s) em %s" % (address, dest_ip, time.strftime("%Y-%m-%d %H:%M:%S %z")),
-             "%5s  %-39s %-12s %7s %10s  %s" % ("salto", "ip", "asn", "perda%", "média ms", "dns")]
-    lines += ["%5d  %-39s %-12s %7.1f %10.1f  %s" % (h.n, h.ip, h.asn or "-", h.loss, h.avg, h.name)
+             "%5s  %-9s %-39s %-34s %7s %5s %7s %7s %7s %7s %6s"
+             % ("salto", "asn", "ip", "dns", "perda%", "env", "último", "média", "melhor", "pior", "desv")]
+    lines += ["%5d  %-9s %-39s %-34s %7.1f %5d %7.1f %7.1f %7.1f %7.1f %6.1f"
+              % (h.n, h.asn or "-", h.ip, h.name or "-", h.loss, h.sent, h.last, h.avg, h.best, h.worst, h.stdev)
               for h in hops]
     if not result.reached:
         lines.append("Destino não alcançado.")
@@ -164,7 +173,8 @@ def collect(address, count):
                 "reached": int(result.reached)},
         "start": {"hop": start.n if start else 0, "ip": start.ip if start else "",
                   "previous_ip": result.previous_ip},
-        "hops": [{"hop": h.n, "ip": h.ip, "name": h.name, "asn": h.asn, "loss": h.loss, "latency": h.avg}
+        "hops": [{"hop": h.n, "ip": h.ip, "name": h.name, "asn": h.asn, "loss": h.loss, "latency": h.avg,
+                  "sent": h.sent, "last": h.last, "best": h.best, "worst": h.worst, "stdev": h.stdev}
                  for h in hops],
         "report": render(address, dest_ip, hops, result),
     }
