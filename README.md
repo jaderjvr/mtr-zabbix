@@ -5,9 +5,10 @@ em qual salto a perda de pacotes começou.
 
 ## Instalação
 
-Requisitos: servidor Zabbix 7.0 em Linux (instalado direto no sistema, não em contêiner) e acesso root.
+Requisito: Zabbix Server 7.0 em Linux e acesso root. Escolha conforme o servidor roda:
+**instalado no sistema** (opção A) ou **em Docker Compose** (opção B).
 
-### 1. No servidor Zabbix: clonar e instalar
+### 1A. Servidor instalado no sistema
 
 ```bash
 git clone https://github.com/jaderjvr/mtr-zabbix.git
@@ -29,6 +30,55 @@ O `install.sh` faz tudo sozinho:
 Se a pasta de scripts não for a padrão: `sudo ./install.sh /caminho/externalscripts`.
 Para atualizar depois: `git pull && sudo ./install.sh`.
 
+### 1B. Servidor em Docker Compose
+
+O `mtr` e o `python3` precisam estar **dentro do contêiner do Zabbix Server**, e pacotes
+instalados à mão lá somem quando o contêiner é recriado. Por isso o instalador constrói uma imagem
+derivada da que você já usa (com `mtr`, `python3`, a permissão do `mtr-packet` e os scripts) e
+recria só o serviço do servidor.
+
+```bash
+git clone https://github.com/jaderjvr/mtr-zabbix.git
+cd mtr-zabbix
+sudo ./install-docker.sh
+```
+
+O instalador:
+- acha sozinho o contêiner do Zabbix Server, o projeto Compose e os arquivos dele (pelos rótulos
+  que o Docker guarda). Se houver mais de um servidor: `sudo ./install-docker.sh NOME_DO_CONTEINER`;
+- **mostra o que vai fazer e só aplica depois de você confirmar** (`--yes` pula a pergunta);
+- **não altera o seu `docker-compose.yml`**: o acréscimo vai em `docker/compose.mtr.yml`;
+- recria **somente** o serviço do servidor, que fica fora do ar por alguns segundos;
+- guarda os relatórios no volume `mtr-zabbix-data`, que sobrevive a atualizações;
+- testa a coleta e o desenho da imagem dentro do contêiner novo.
+
+**Importante:** depois disso, para recriar o servidor (atualizar a imagem do Zabbix, por exemplo)
+rode de novo `sudo ./install-docker.sh`. Um `docker compose up` comum usaria a imagem original, sem
+o `mtr`. Para atualizar o MTR Route: `git pull && sudo ./install-docker.sh`.
+
+O primeiro salto do MTR será o gateway do Docker (por exemplo `172.x.0.1`): é normal.
+
+**Instalação manual** (stack gerenciado pelo Portainer ou contêiner que não veio do Compose): no
+editor do stack, troque a imagem do serviço do servidor por uma construída com
+`docker/Dockerfile` (contexto: este repositório) e acrescente o volume:
+
+```yaml
+  zabbix-server:                 # o nome do seu serviço
+    build:
+      context: /caminho/do/clone/mtr-zabbix
+      dockerfile: docker/Dockerfile
+      args:
+        BASE_IMAGE: zabbix/zabbix-server-pgsql:ubuntu-7.0-latest   # a imagem que você usa hoje
+    volumes:
+      - mtr-zabbix-data:/var/lib/mtr-zabbix
+# e, no nível raiz do arquivo:
+volumes:
+  mtr-zabbix-data:
+```
+
+O Portainer precisa construir a partir de um caminho que ele enxergue (stack do tipo "Repository"
+apontando para este repositório funciona).
+
 ### 2. Na interface web do Zabbix: importar o template
 
 1. Baixe o [template_mtr_route.yaml](https://raw.githubusercontent.com/jaderjvr/mtr-zabbix/main/template_mtr_route.yaml)
@@ -41,9 +91,6 @@ Em cada host a monitorar: **Templates → Vincular novos templates → Template 
 O host precisa de uma interface com IP ou DNS. Em até 5 minutos os itens `MTR:` aparecem em
 **Monitoramento → Dados recentes** (para não esperar, use **Executar agora** no item
 "MTR: coleta (JSON)").
-
-> Se o Zabbix Server roda em Docker, o `install.sh` não serve: `mtr`, `python3` e
-> `mtr_route.py` precisam estar dentro da imagem do servidor.
 
 ## Alertas no Discord (imagem do MTR antes e depois do problema)
 
