@@ -33,6 +33,8 @@ class Hop:
     ip: str
     loss: float
     avg: float
+    name: str = ""   # nome DNS do salto, vazio se não houver
+    asn: str = ""    # por exemplo "AS15169", vazio se desconhecido
 
 
 @dataclass
@@ -44,9 +46,26 @@ class Result:
     previous_ip: str
 
 
+NAME_AND_IP = re.compile(r"(?P<name>.+?) \((?P<ip>[^()\s]+)\)")
+
+
+def split_host(host):
+    """O mtr com --show-ips devolve "nome (ip)"; sem nome, "ip (ip)"; sem resposta, "???"."""
+    found = NAME_AND_IP.fullmatch(host)
+    if not found:
+        return host, ""
+    ip, name = found["ip"], found["name"]
+    return ip, ("" if name == ip else name)
+
+
 def parse_report(data):
-    return [Hop(int(h["count"]), str(h["host"]), float(h["Loss%"]), float(h["Avg"]))
-            for h in data["report"]["hubs"]]
+    hops = []
+    for h in data["report"]["hubs"]:
+        ip, name = split_host(str(h["host"]))
+        asn = str(h.get("ASN", ""))
+        hops.append(Hop(int(h["count"]), ip, float(h["Loss%"]), float(h["Avg"]),
+                        name, "" if "?" in asn else asn))
+    return hops
 
 
 def same_ip(a, b):
@@ -90,7 +109,7 @@ def resolve(address):
 
 
 def run_mtr(ip, count):
-    proc = subprocess.run(["mtr", "-n", "--json", "-c", str(count), ip],
+    proc = subprocess.run(["mtr", "--json", "--show-ips", "--aslookup", "-c", str(count), ip],
                           capture_output=True, text=True, timeout=count + 45)
     if proc.returncode != 0:
         raise RuntimeError(proc.stderr.strip() or "mtr terminou com código %d" % proc.returncode)
@@ -99,8 +118,9 @@ def run_mtr(ip, count):
 
 def render(address, dest_ip, hops, result):
     lines = ["MTR até %s (%s) em %s" % (address, dest_ip, time.strftime("%Y-%m-%d %H:%M:%S %z")),
-             "%5s  %-39s %7s %10s" % ("salto", "ip", "perda%", "média ms")]
-    lines += ["%5d  %-39s %7.1f %10.1f" % (h.n, h.ip, h.loss, h.avg) for h in hops]
+             "%5s  %-39s %-12s %7s %10s  %s" % ("salto", "ip", "asn", "perda%", "média ms", "dns")]
+    lines += ["%5d  %-39s %-12s %7.1f %10.1f  %s" % (h.n, h.ip, h.asn or "-", h.loss, h.avg, h.name)
+              for h in hops]
     if not result.reached:
         lines.append("Destino não alcançado.")
     if result.start:
@@ -144,7 +164,8 @@ def collect(address, count):
                 "reached": int(result.reached)},
         "start": {"hop": start.n if start else 0, "ip": start.ip if start else "",
                   "previous_ip": result.previous_ip},
-        "hops": [{"hop": h.n, "ip": h.ip, "loss": h.loss, "latency": h.avg} for h in hops],
+        "hops": [{"hop": h.n, "ip": h.ip, "name": h.name, "asn": h.asn, "loss": h.loss, "latency": h.avg}
+                 for h in hops],
         "report": render(address, dest_ip, hops, result),
     }
 

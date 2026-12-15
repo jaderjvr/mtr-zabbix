@@ -41,6 +41,13 @@ def sample(*losses, ip_len=None, start=0):
             "hops": hops, "report": "x"}
 
 
+def with_names(data):
+    for h in data["hops"]:
+        h["name"] = "router%d.exemplo.net" % h["hop"]
+        h["asn"] = "AS64500"
+    return data
+
+
 class FontTest(unittest.TestCase):
     def test_all_needed_characters_exist(self):
         for ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:-%()?/><_ ,":
@@ -88,6 +95,24 @@ class RenderTest(unittest.TestCase):
     def test_very_long_address_is_clipped(self):
         data = sample(0, 0)
         data["address"] = "a" * 500
+        w, _, _ = decode(self.render(data))
+        self.assertLess(w, 2000)
+
+    def test_dns_names_add_a_line_per_hop_and_asn_does_not_break_layout(self):
+        _, h_plain, _ = decode(self.render(sample(0, 0, 0)))
+        _, h_named, _ = decode(self.render(with_names(sample(0, 0, 0))))
+        self.assertGreater(h_named, h_plain)
+
+    def test_old_saved_reports_without_name_and_asn_still_render(self):
+        data = sample(0, 30, start=2)
+        for h in data["hops"]:
+            h.pop("name", None)
+            h.pop("asn", None)
+        decode(self.render(data))
+
+    def test_long_dns_name_is_clipped(self):
+        data = with_names(sample(0, 0))
+        data["hops"][0]["name"] = "a" * 400
         w, _, _ = decode(self.render(data))
         self.assertLess(w, 2000)
 

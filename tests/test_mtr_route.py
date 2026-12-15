@@ -128,3 +128,59 @@ class SaveTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AsnAndDnsTest(unittest.TestCase):
+    def hub(self, host, asn=None, count=1):
+        h = {"count": count, "host": host, "Loss%": 0.0, "Avg": 2.0}
+        if asn is not None:
+            h["ASN"] = asn
+        return h
+
+    def parse(self, *hubs):
+        return m.parse_report({"report": {"hubs": list(hubs)}})
+
+    def test_name_and_ip_are_split(self):
+        hop = self.parse(self.hub("dns.google (8.8.8.8)", "AS15169"))[0]
+        self.assertEqual((hop.ip, hop.name, hop.asn), ("8.8.8.8", "dns.google", "AS15169"))
+
+    def test_name_equal_to_ip_means_no_dns_name(self):
+        hop = self.parse(self.hub("172.25.0.1 (172.25.0.1)", "AS???"))[0]
+        self.assertEqual((hop.ip, hop.name, hop.asn), ("172.25.0.1", "", ""))
+
+    def test_unknown_hop_keeps_question_marks(self):
+        hop = self.parse(self.hub("???"))[0]
+        self.assertEqual((hop.ip, hop.name, hop.asn), ("???", "", ""))
+
+    def test_ipv6_with_name(self):
+        hop = self.parse(self.hub("r1.example.net (2001:db8::1)", "AS64500"))[0]
+        self.assertEqual((hop.ip, hop.name), ("2001:db8::1", "r1.example.net"))
+
+    def test_plain_ip_without_parentheses_still_works(self):
+        hop = self.parse(self.hub("10.0.0.1"))[0]
+        self.assertEqual((hop.ip, hop.name, hop.asn), ("10.0.0.1", "", ""))
+
+    def test_destination_is_recognised_when_host_has_a_name(self):
+        hops = self.parse(self.hub("gw.local (10.0.0.1)", "AS???", 1), self.hub("dns.google (8.8.8.8)", "AS15169", 2))
+        self.assertTrue(m.analyze(hops, "8.8.8.8").reached)
+
+    def test_mtr_is_called_with_asn_and_ip_options_and_without_no_dns(self):
+        with mock.patch.object(m.subprocess, "run", return_value=subprocess.CompletedProcess(
+                [], 0, json.dumps({"report": {"hubs": []}}), "")) as run:
+            m.run_mtr("8.8.8.8", 5)
+        args = run.call_args[0][0]
+        self.assertIn("--aslookup", args)
+        self.assertIn("--show-ips", args)
+        self.assertNotIn("-n", args)
+
+    def test_collect_output_and_report_include_name_and_asn(self):
+        out = json.dumps({"report": {"hubs": [self.hub("gw.local (10.0.0.1)", "AS???", 1),
+                                              self.hub("dns.google (8.8.8.8)", "AS15169", 2)]}})
+        with mock.patch.object(m.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, out, "")), \
+                mock.patch.object(m, "resolve", return_value="8.8.8.8"):
+            data = m.collect("8.8.8.8", 5)
+        self.assertEqual(data["hops"][1]["name"], "dns.google")
+        self.assertEqual(data["hops"][1]["asn"], "AS15169")
+        self.assertEqual(data["hops"][0]["ip"], "10.0.0.1")
+        self.assertIn("AS15169", data["report"])
+        self.assertIn("dns.google", data["report"])

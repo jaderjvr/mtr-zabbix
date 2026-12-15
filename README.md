@@ -145,6 +145,14 @@ sem a opção "Painéis do template", reimporte com ela marcada (vem marcada por
 Para montar à mão num painel seu: widget **Histórico do item** → coluna → item **MTR: imagem da rota**
 → marque **Mostrar miniatura**.
 
+**ASN e nome DNS de cada salto.** O coletor chama o `mtr` com `--aslookup` (opção `-z`, mostra o ASN) e
+`--show-ips` (`-b`, mostra o IP e o nome DNS juntos). Na imagem e no relatório cada salto aparece com
+IP, ASN e, quando existe, o nome DNS (na imagem, numa segunda linha em cinza, e só em maiúsculas por
+causa da fonte). `AS???` ou `-` significa ASN desconhecido (IPs privados, por exemplo) e salto sem nome
+DNS fica sem a segunda linha. O servidor precisa conseguir fazer consultas DNS: o nome vem do DNS
+reverso e o ASN é consultado por DNS num serviço público (por padrão do `mtr`).
+Se você ligar os itens por salto, eles incluem também "salto N - ASN" e "salto N - nome DNS".
+
 A imagem é guardada por `{$MTR.IMAGE.KEEP}` (2 dias por padrão, cerca de 14 KB por coleta).
 
 **Itens por salto (IP, perda e latência de cada salto) vêm desligados**, para não encher a tela

@@ -225,6 +225,38 @@ zabbix_export:
               tags:
                 - tag: hop
                   value: '{#HOP}'
+            - uuid: 1b6dcca2868140bbbeec765879e0e09a
+              name: 'MTR: salto {#HOP} - ASN'
+              type: DEPENDENT
+              key: 'mtr.hop.asn[{#HOP}]'
+              history: 30d
+              value_type: CHAR
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.hops[?(@.hop=={#HOP})].asn.first()'
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}","{$MTR.LOSS.MAX}"]'
+              tags:
+                - tag: hop
+                  value: '{#HOP}'
+            - uuid: 47756b7e7dcb4882b644baed1cc9daea
+              name: 'MTR: salto {#HOP} - nome DNS'
+              type: DEPENDENT
+              key: 'mtr.hop.name[{#HOP}]'
+              history: 30d
+              value_type: CHAR
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.hops[?(@.hop=={#HOP})].name.first()'
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: 'mtr_route.py["{HOST.CONN}","{$MTR.COUNT}","{$MTR.KEEP.DAYS}","{$MTR.LOSS.MAX}"]'
+              tags:
+                - tag: hop
+                  value: '{#HOP}'
             - uuid: 9dea9f13f397478483918eeaafa95eca
               name: 'MTR: salto {#HOP} - perda'
               type: DEPENDENT

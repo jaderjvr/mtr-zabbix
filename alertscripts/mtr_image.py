@@ -109,10 +109,10 @@ class Canvas:
                 + chunk(b"IEND", b""))
 
 
-def clean(value):
+def clean(value, limit=MAX_CHARS):
     """Texto seguro para a fonte: uma linha só, sem controle, com limite de tamanho."""
     s = "".join(ch if ch.isprintable() else " " for ch in str(value)).strip()
-    return s if len(s) <= MAX_CHARS else s[:MAX_CHARS - 3] + "..."
+    return s if len(s) <= limit else s[:limit - 3] + "..."
 
 
 def wrap(value, width=MAX_CHARS, limit=3):
@@ -160,8 +160,9 @@ def render_report(data, heading, accent):
         hops = data["hops"]
         start_hop = data["start"]["hop"]
         ip_w = max([len(clean(h["ip"])) for h in hops] + [15])
+        asn_w = max([len(clean(h.get("asn", ""))) for h in hops] + [6])
         body = []
-        head = "  %5s  %-*s  %6s  %8s" % ("SALTO", ip_w, "IP", "PERDA%", "MEDIA MS")
+        head = "  %5s  %-*s  %-*s  %6s  %8s" % ("SALTO", ip_w, "IP", asn_w, "ASN", "PERDA%", "MEDIA MS")
         table = [(head, DIM, False)]
         for h in hops:
             if h["loss"] <= 0:
@@ -171,8 +172,11 @@ def render_report(data, heading, accent):
             else:
                 color = NOISE
             mark = ">" if h["hop"] == start_hop and start_hop else " "
-            row = "%s %5d  %-*s  %6.1f  %8.1f" % (mark, h["hop"], ip_w, clean(h["ip"]), h["loss"], h["latency"])
+            row = "%s %5d  %-*s  %-*s  %6.1f  %8.1f" % (
+                mark, h["hop"], ip_w, clean(h["ip"]), asn_w, clean(h.get("asn", "")) or "-", h["loss"], h["latency"])
             table.append((row, color, mark == ">"))
+            if h.get("name"):  # nome DNS numa segunda linha, para a imagem não ficar larga demais
+                table.append((" " * 9 + clean(h["name"], 56), DIM, mark == ">"))
         foot = summary(data)
 
     lines = len(title) + len(body) + len(table) + len(foot) + (2 if table else 1)
