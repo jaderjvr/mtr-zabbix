@@ -65,3 +65,15 @@ A primeira resposta é "aguardando a primeira coleta". O resultado aparece no ci
 - Relatórios, estado e log: `<pasta do /data>/mtr-route/` (o log é `mtr_route.log`).
 - Os gráficos de perda, latência e número de saltos ficam na página do serviço.
 - A imagem da rota vai só para o Discord; a interface do LibreNMS mostra o texto e os gráficos.
+
+## Ver as coletas na interface
+
+No menu do LibreNMS: **Overview → Plugins → MTR Route**.
+
+- A primeira tela lista todos os destinos com a última coleta: resultado, latência, saltos, onde a perda começou e as 12 últimas coletas (verde sem perda, amarelo até 5%, vermelho acima de 5%).
+- Clicando num destino aparece a rota salto a salto, com o início da perda destacado, e as 48 coletas anteriores para abrir.
+- O histórico da página guarda 7 dias e começa a contar quando esta versão é instalada. Os relatórios em texto continuam guardados por 30 dias na pasta `mtr-route`.
+- Só usuários com permissão de leitura global veem a página.
+
+Para atualizar uma instalação existente: `git pull && sudo ./librenms/install.sh`.
+

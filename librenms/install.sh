@@ -112,7 +112,7 @@ echo "Pasta /data: $DATA"
 echo
 echo "Vai fazer:"
 echo "  1. copiar o plugin check_mtr_route para $DATA/monitoring-plugins;"
-echo "  2. construir uma imagem derivada da base, com o Pillow;"
+echo "  2. construir uma imagem derivada da base, com o Pillow e a página MTR Route;"
 echo "  3. recriar: $SERVICES. A interface e a coleta do LibreNMS param por alguns instantes."
 echo
 if [ "$ASSUME_YES" -ne 1 ]; then
@@ -156,4 +156,5 @@ echo
 echo "Instalação concluída."
 echo "Falta: sudo ./librenms/install.sh --webhook e adicionar o serviço 'mtr_route' aos equipamentos"
 echo "(veja librenms/README.md)."
+echo "As coletas aparecem na interface em Plugins > MTR Route."
 echo "Depois de um 'docker compose pull', rode este instalador de novo."

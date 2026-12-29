@@ -27,6 +27,7 @@ OK, WARNING, CRITICAL, UNKNOWN = 0, 1, 2, 3
 FRESH = 240      # segundos: resultado mais novo que isso não dispara outra coleta
 STALE = 1200     # segundos: mais velho que isso, a verificação fica "desconhecida"
 KEEP_DAYS = 30
+HISTORY_DAYS = 7  # coletas que a página "MTR Route" do LibreNMS mostra
 
 
 def parse_args(argv):
@@ -74,6 +75,22 @@ def evaluate(data, now, warn, crit):
     line = "MTR %s - perda %.1f%% até %s, %s" % (("OK", "WARNING", "CRITICAL")[code], loss, data["address"], text)
     return code, "%s | loss=%.1f%%;%g;%g latency=%.1fms hops=%d" % (
         one_line(line), loss, warn, crit, data["dst"]["latency"], len(data["hops"]))
+
+
+def save_history(folder, data, days=HISTORY_DAYS):
+    """Uma cópia de cada coleta (sem o texto, que já vai no .txt) para a página do LibreNMS."""
+    history = os.path.join(folder, "history")
+    os.makedirs(history, exist_ok=True)
+    name = time.strftime("%Y-%m-%d_%H%M%S", time.localtime(data["time"])) + ".json"
+    mtr_route.write_json(os.path.join(history, name), {k: v for k, v in data.items() if k != "report"})
+    limit = time.time() - days * 86400
+    for old in os.listdir(history):
+        path = os.path.join(history, old)
+        try:
+            if os.path.getmtime(path) < limit:
+                os.remove(path)
+        except FileNotFoundError:
+            pass  # outra coleta apagou antes
 
 
 def notify(folder, data, baseline, crit, send):
@@ -133,6 +150,7 @@ def collect_and_notify(args):
         data = mtr_route.collect(args.host, args.count)
         mtr_route.save(BASE_DIR, args.host, data["report"], KEEP_DAYS)
         mtr_route.store_state(BASE_DIR, args.host, data, args.crit)
+        save_history(folder, data)
 
         def send(kind, current, baseline):
             url = webhook()

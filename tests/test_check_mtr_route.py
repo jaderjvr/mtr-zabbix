@@ -55,6 +55,27 @@ class EvaluateTest(unittest.TestCase):
         self.assertNotIn("|", line)
 
 
+class HistoryTest(unittest.TestCase):
+    """A página do LibreNMS lê as coletas anteriores daqui."""
+
+    def test_each_collection_is_kept_and_old_ones_are_removed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            old = os.path.join(folder, "history", "2000-01-01_000000.json")
+            os.makedirs(os.path.dirname(old))
+            with open(old, "w") as f:
+                f.write("{}")
+            os.utime(old, (1, 1))
+            d = data(3, when=1700000000)
+            c.save_history(folder, d, days=7)
+            names = os.listdir(os.path.join(folder, "history"))
+            self.assertEqual(len(names), 1)
+            self.assertRegex(names[0], r"^\d{4}-\d\d-\d\d_\d{6}\.json$")
+            with open(os.path.join(folder, "history", names[0])) as f:
+                saved = json.load(f)
+            self.assertEqual(saved["dst"]["loss"], 3)
+            self.assertNotIn("report", saved)
+
+
 class NotifyTest(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.mkdtemp()
