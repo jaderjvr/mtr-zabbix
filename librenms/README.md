@@ -77,3 +77,13 @@ No menu do LibreNMS: **Overview → Plugins → MTR Route**.
 
 Para atualizar uma instalação existente: `git pull && sudo ./librenms/install.sh`.
 
+
+## Salto 1 (gateway do Docker) com perda
+
+Com vários destinos coletando ao mesmo tempo, o salto 1 (por exemplo `172.18.0.1`) pode aparecer com `???` ou perda alta. Os destinos não são afetados: o Linux limita a cerca de 1 por segundo, por origem, a resposta ICMP "tempo excedido" que o gateway envia, e todos os MTRs saem do mesmo contêiner. Para tirar só essa resposta do limite, no servidor, como root:
+
+```bash
+echo 'net.ipv4.icmp_ratemask = 4120' > /etc/sysctl.d/99-mtr-route.conf && sysctl -p /etc/sysctl.d/99-mtr-route.conf
+```
+
+O valor 4120 é o padrão do kernel (6168) sem o "tempo excedido". Para desfazer, apague o arquivo e rode `sysctl -w net.ipv4.icmp_ratemask=6168`.
