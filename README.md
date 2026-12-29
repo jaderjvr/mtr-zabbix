@@ -3,6 +3,8 @@
 O servidor Zabbix roda o MTR até o IP de cada host com o template, a cada 5 minutos, e informa
 em qual salto a perda de pacotes começou.
 
+Usa **LibreNMS**? Veja [librenms/README.md](librenms/README.md).
+
 ## Instalação
 
 Requisito: Zabbix Server 7.0 em Linux e acesso root. Escolha conforme o servidor roda:

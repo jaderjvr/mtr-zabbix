@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Verificação (padrão Nagios) do LibreNMS: rota até o equipamento, com onde a perda começou.
+
+Uso no serviço do LibreNMS (tipo "mtr_route"), em parâmetros:
+    [-c 5] [-w 5] [-n 60] [--name "Nome no alerta"]
+O LibreNMS acrescenta o -H <ip>. A coleta (cerca de 1 minuto) roda em segundo plano: a resposta
+mostra a última coleta pronta. O alerta do Discord sai assim que a coleta termina.
+"""
+import argparse
+import fcntl
+import json
+import os
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.realpath(__file__))  # o LibreNMS executa por um link simbólico
+for _folder in ("mtr_route_lib", "../externalscripts", "../alertscripts"):
+    sys.path.insert(0, os.path.join(HERE, _folder))
+BASE_DIR = os.environ.setdefault("MTR_ROUTE_DIR", "/data/mtr-route")
+
+import mtr_discord  # noqa: E402
+import mtr_image  # noqa: E402
+import mtr_route  # noqa: E402
+
+OK, WARNING, CRITICAL, UNKNOWN = 0, 1, 2, 3
+FRESH = 240      # segundos: resultado mais novo que isso não dispara outra coleta
+STALE = 1200     # segundos: mais velho que isso, a verificação fica "desconhecida"
+KEEP_DAYS = 30
+
+
+def parse_args(argv):
+    p = argparse.ArgumentParser(prog="check_mtr_route", add_help=False)
+    p.add_argument("-H", dest="host", required=True)
+    p.add_argument("-c", dest="crit", type=float, default=5)
+    p.add_argument("-w", dest="warn", type=float)
+    p.add_argument("-n", dest="count", type=int, default=60)
+    p.add_argument("--name")
+    p.add_argument("--collect", action="store_true", help=argparse.SUPPRESS)
+    args = p.parse_args(argv)
+    if args.warn is None:
+        args.warn = args.crit
+    return args
+
+
+def one_line(text):
+    return " ".join(str(text).replace("|", "/").split())
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def where(data):
+    start = data["start"]
+    return "começando no salto %d (%s)" % (start["hop"], start["ip"]) if start["hop"] else "sem salto de início"
+
+
+def evaluate(data, now, warn, crit):
+    """(código Nagios, linha de saída) para a última coleta."""
+    if data is None:
+        return UNKNOWN, "MTR UNKNOWN - aguardando a primeira coleta"
+    if now - data.get("time", 0) > STALE:
+        return UNKNOWN, "MTR UNKNOWN - sem coleta há %d minutos" % ((now - data.get("time", 0)) // 60)
+    if data.get("status") != 1:
+        return UNKNOWN, "MTR UNKNOWN - falha na coleta: %s" % one_line(data.get("error", ""))
+    loss = data["dst"]["loss"]
+    code = CRITICAL if loss > crit else WARNING if loss > warn else OK
+    text = "sem perda relevante" if code == OK else where(data)
+    line = "MTR %s - perda %.1f%% até %s, %s" % (("OK", "WARNING", "CRITICAL")[code], loss, data["address"], text)
+    return code, "%s | loss=%.1f%%;%g;%g latency=%.1fms hops=%d" % (
+        one_line(line), loss, warn, crit, data["dst"]["latency"], len(data["hops"]))
+
+
+def notify(folder, data, baseline, crit, send):
+    """Avisa só na mudança: começo da perda e volta ao normal. Se o envio falhar, tenta na próxima."""
+    if data.get("status") != 1:
+        return
+    path = os.path.join(folder, "alert.json")
+    problem_before = bool((read_json(path) or {}).get("problem"))
+    problem = data["dst"]["loss"] > crit
+    if problem == problem_before:
+        return
+    send("problema" if problem else "normalizado", data, baseline)
+    mtr_route.write_json(path, {"problem": problem, "time": data.get("time")})
+
+
+def message(kind, name, current, baseline, crit):
+    """(payload do Discord, imagens) para "problema" ou "normalizado"."""
+    loss, address = current["dst"]["loss"], current["address"]
+    if kind == "problema":
+        event = "MTR: perda de %.1f%% até %s, %s" % (loss, name, where(current))
+        payload = mtr_discord.build_payload(name, address, event, "perda acima de %g%%" % crit, baseline, current)
+        files = mtr_discord.images(baseline, current)
+    else:
+        payload = {
+            "content": "**Normalizado: %s (%s)** · perda de %.1f%%" % (name, address, loss),
+            "embeds": [{"title": "Agora - %s" % mtr_discord.when(current), "color": 0x57C978,
+                        "image": {"url": "attachment://agora.png"}}],
+            "attachments": [{"id": 0, "filename": "agora.png"}],
+        }
+        files = [("agora.png", mtr_image.render_report(current, "NORMALIZADO", mtr_image.GREEN))]
+    payload["username"] = "LibreNMS MTR"
+    return payload, files
+
+
+def webhook():
+    try:
+        with open(os.path.join(BASE_DIR, "webhook"), encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def log(text):
+    with open(os.path.join(BASE_DIR, "mtr_route.log"), "a", encoding="utf-8") as f:
+        f.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), one_line(text)))
+
+
+def collect_and_notify(args):
+    """Roda em segundo plano: coleta, grava o estado e envia o alerta se algo mudou."""
+    folder = os.path.join(BASE_DIR, mtr_route.folder_name(args.host))
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "lock"), "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return 0  # já há uma coleta deste equipamento em andamento
+        data = mtr_route.collect(args.host, args.count)
+        mtr_route.save(BASE_DIR, args.host, data["report"], KEEP_DAYS)
+        mtr_route.store_state(BASE_DIR, args.host, data, args.crit)
+
+        def send(kind, current, baseline):
+            url = webhook()
+            if not mtr_discord.valid_webhook(url):
+                raise RuntimeError("webhook ausente ou inválido em %s/webhook" % BASE_DIR)
+            payload, files = message(kind, args.name or args.host, current, baseline, args.crit)
+            mtr_discord.post(url, *mtr_discord.build_multipart(payload, files))
+            log("%s: alerta '%s' enviado ao Discord" % (args.host, kind))
+
+        try:
+            notify(folder, data, read_json(os.path.join(folder, "baseline.json")), args.crit, send)
+        except Exception as exc:  # fica registrado e é tentado de novo na próxima coleta
+            log("%s: alerta não enviado: %s" % (args.host, exc))
+    return 0
+
+
+def spawn(argv):
+    subprocess.Popen([sys.executable, os.path.realpath(__file__), "--collect"] + argv,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True)
+
+
+def check(args, now=None, argv=None):
+    now = int(time.time()) if now is None else now
+    if not mtr_route.ADDRESS.fullmatch(args.host):
+        return UNKNOWN, "MTR UNKNOWN - endereço inválido"
+    data = read_json(os.path.join(BASE_DIR, mtr_route.folder_name(args.host), "last.json"))
+    if data is None or now - data.get("time", 0) >= FRESH:
+        spawn(argv if argv is not None else ["-H", args.host])
+    return evaluate(data, now, args.warn, args.crit)
+
+
+def main(argv):
+    try:
+        args = parse_args(argv)
+    except SystemExit:
+        print("MTR UNKNOWN - parâmetros inválidos")
+        return UNKNOWN
+    if args.collect:
+        return collect_and_notify(args)
+    try:
+        code, line = check(args, argv=argv)
+    except OSError as exc:
+        code, line = UNKNOWN, "MTR UNKNOWN - %s" % one_line(exc)
+    print(line)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
